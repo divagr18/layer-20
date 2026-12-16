@@ -220,6 +220,7 @@ def upload_hf(repo_id: str, private: bool) -> None:
 
 
 def upload_modelscope(repo_id: str, private: bool) -> None:
+    os.environ.setdefault("MODELSCOPE_ENDPOINT", "https://www.modelscope.ai")
     from modelscope.hub.api import HubApi
     from modelscope.hub.constants import ModelVisibility
 
