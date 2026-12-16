@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-labelledby="title desc">
+  <title id="title">Layer 20</title>
+  <desc id="desc">A frozen Qwen3-4B that answers easy choices halfway through with zero decoding, escalates hard choices into thinking, and leaves normal chat untouched.</desc>
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" fill="none" stroke="#151519" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="beamBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#60a5fa" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamCoral" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ef4444" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#f87171" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ef4444" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="62%" cy="50%" r="48%">
+      <stop offset="0" stop-color="#225bb5" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#8b7cf6" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1600" height="500" fill="#09090b"/>
+  <rect width="1600" height="500" fill="url(#grid)"/>
+  <rect width="1600" height="500" fill="url(#glow)"/>
+
+  <!-- Left editorial typography -->
+  <g transform="translate(88, 128)">
+    <text x="0" y="0" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="82" font-weight="700" letter-spacing="-2">
+      <tspan fill="#f4f4f5">Layer </tspan><tspan fill="#60a5fa">20</tspan>
+    </text>
+    <text x="2" y="54" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="26" fill="#a1a1aa">
+      A frozen Qwen3-4B that answers easy choices halfway through,
+    </text>
+    <text x="2" y="88" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="26" fill="#a1a1aa">
+      and thinks only when it has to.
+    </text>
+
+    <!-- 3-gate compact spec pills -->
+    <g transform="translate(2, 138)" font-family="Consolas, Menlo, monospace" font-size="15">
+      <rect x="0" y="0" width="184" height="34" rx="6" fill="#0f291e" stroke="#22c55e" stroke-opacity="0.65"/>
+      <text x="16" y="22" fill="#4ade80">L20 EXIT · 56 ms</text>
+
+      <rect x="198" y="0" width="212" height="34" rx="6" fill="#2a1215" stroke="#f87171" stroke-opacity="0.65"/>
+      <text x="214" y="22" fill="#fca5a5">L21–36 LoRA · &lt;think&gt;</text>
+
+      <rect x="424" y="0" width="218" height="34" rx="6" fill="#111c33" stroke="#60a5fa" stroke-opacity="0.65"/>
+      <text x="440" y="22" fill="#93c5fd">scale=0 · stock base</text>
+    </g>
+
+    <text x="4" y="218" font-family="Consolas, Menlo, monospace" font-size="14" fill="#52525b">
+      Qwen/Qwen3-4B (frozen) · 54 MB exit head · 29 MB upper LoRA · torch.equal normal fallback
+    </text>
+  </g>
+
+  <!-- Right visual: 36-layer stack splitting cleanly at Layer 20 -->
+  <g transform="translate(880, 66)">
+    <!-- Frozen Prefix Layers 1..19 -->
+    <text x="0" y="16" font-family="Consolas, Menlo, monospace" font-size="13" fill="#71717a">LAYERS 1–19 (FROZEN)</text>
+    <g transform="translate(0, 28)">
+      <rect x="0" y="0" width="170" height="8" rx="2" fill="#1d4ed8" fill-opacity="0.72"/>
+      <rect x="0" y="13" width="170" height="8" rx="2" fill="#1d4ed8" fill-opacity="0.76"/>
+      <rect x="0" y="26" width="170" height="8" rx="2" fill="#1d4ed8" fill-opacity="0.80"/>
+      <rect x="0" y="39" width="170" height="8" rx="2" fill="#2563eb" fill-opacity="0.84"/>
+      <rect x="0" y="52" width="170" height="8" rx="2" fill="#2563eb" fill-opacity="0.88"/>
+      <rect x="0" y="65" width="170" height="8" rx="2" fill="#3b82f6" fill-opacity="0.90"/>
+      <rect x="0" y="78" width="170" height="8" rx="2" fill="#3b82f6" fill-opacity="0.92"/>
+      <rect x="0" y="91" width="170" height="8" rx="2" fill="#60a5fa" fill-opacity="0.95"/>
+    </g>
+
+    <!-- LAYER 20 GATE -->
+    <g transform="translate(0, 144)">
+      <rect x="0" y="0" width="170" height="28" rx="5" fill="#7f1d1d" stroke="#f87171" stroke-width="1.5"/>
+      <text x="16" y="19" font-family="Consolas, Menlo, monospace" font-size="14" font-weight="700" fill="#fecaca">LAYER 20 GATE</text>
+      <!-- Tap lines branching to 3 outputs -->
+      <path d="M170 14 L250 14 L290 -58 L330 -58" fill="none" stroke="#4ade80" stroke-width="2"/>
+      <path d="M170 14 L330 14" fill="none" stroke="#f87171" stroke-width="2"/>
+      <path d="M170 14 L250 14 L290 120 L330 120" fill="none" stroke="#60a5fa" stroke-width="2"/>
+    </g>
+
+    <!-- Upper Layers 21..36 -->
+    <g transform="translate(0, 188)">
+      <rect x="0" y="0" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="13" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="26" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="39" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="52" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="65" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="78" width="170" height="8" rx="2" fill="#27272a"/>
+      <rect x="0" y="91" width="170" height="8" rx="2" fill="#27272a"/>
+      <text x="0" y="122" font-family="Consolas, Menlo, monospace" font-size="13" fill="#52525b">LAYERS 21–36 (OPTIONAL)</text>
+    </g>
+
+    <!-- 3 Gate Endpoint Cards -->
+    <g transform="translate(336, 54)" font-family="Consolas, Menlo, monospace">
+      <rect x="0" y="0" width="290" height="64" rx="8" fill="#0b1f17" stroke="#22c55e" stroke-opacity="0.7"/>
+      <text x="16" y="25" font-size="14" font-weight="700" fill="#4ade80">GATE 1 · FAST EXIT</text>
+      <text x="16" y="47" font-size="13" fill="#a7f3d0">0 decode tok · 55.8 ms (L40S)</text>
+    </g>
+
+    <g transform="translate(336, 134)" font-family="Consolas, Menlo, monospace">
+      <rect x="0" y="0" width="290" height="64" rx="8" fill="#231013" stroke="#f87171" stroke-opacity="0.7"/>
+      <text x="16" y="25" font-size="14" font-weight="700" fill="#fca5a5">GATE 2 · UPPER LoRA ON</text>
+      <text x="16" y="47" font-size="13" fill="#fecaca">&lt;think&gt; reasoning · 56.4 tok/s</text>
+    </g>
+
+    <g transform="translate(336, 232)" font-family="Consolas, Menlo, monospace">
+      <rect x="0" y="0" width="290" height="64" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-opacity="0.7"/>
+      <text x="16" y="25" font-size="14" font-weight="700" fill="#93c5fd">GATE 3 · UPPER LoRA OFF</text>
+      <text x="16" y="47" font-size="13" fill="#bfdbfe">stock Qwen3-4B · 59.6 tok/s</text>
+    </g>
+  </g>
+</svg>

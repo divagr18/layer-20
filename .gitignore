@@ -1,0 +1,28 @@
+# Secrets — NEVER commit
+.env
+.env.*
+*.pem
+*.key
+
+# Python / tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Large data, bundles, and model weights (hosted on Hugging Face & ModelScope)
+data/
+checkpoints/
+release/
+logs/
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.tar.gz
+*.zip

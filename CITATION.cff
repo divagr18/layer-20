@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use Layer 20, please cite it as below."
+title: "Layer 20: a depth-split early-exit decision gate inside a frozen language model"
+authors:
+  - family-names: Agrawal
+    given-names: Divyansh
+    orcid: "https://orcid.org/0009-0003-0739-2473"
+version: 0.1.0
+date-released: 2026-12-16
+license: MIT
+repository-code: "https://github.com/divagr18/layer-20"
+type: software
+references:
+  - type: generic
+    title: "Qwen3-4B-Layer20"
+    authors:
+      - family-names: Agrawal
+        given-names: Divyansh
+        orcid: "https://orcid.org/0009-0003-0739-2473"
+    year: 2026
+    url: "https://huggingface.co/divagr1925/Qwen3-4B-Layer20"
+    license: Apache-2.0
+    notes: "Hugging Face model artifact; base model Qwen/Qwen3-4B unchanged."

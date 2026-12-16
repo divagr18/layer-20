@@ -1,0 +1,41 @@
+{
+  "gpu": "NVIDIA A10G",
+  "gate1_fast_decision": {
+    "eager_mean_ms": 79.64,
+    "eager_p95_ms": 79.93,
+    "cuda_graph_captured": false,
+    "cuda_graph_mean_ms": null,
+    "cuda_graph_p95_ms": null,
+    "speedup": null
+  },
+  "gate2_slow_decision": {
+    "eager": {
+      "mean_ttft_ms": 83.83,
+      "mean_total_ms": 8411.74,
+      "mean_tokens": 139.8,
+      "mean_decode_tps": 16.67
+    },
+    "cuda_graph_captured": true,
+    "cuda_graph": {
+      "mean_ttft_ms": 83.86,
+      "mean_total_ms": 3661.25,
+      "mean_tokens": 139.8,
+      "mean_decode_tps": 38.81
+    }
+  },
+  "gate3_normal_llm": {
+    "eager": {
+      "mean_ttft_ms": 51.81,
+      "mean_total_ms": 6206.66,
+      "mean_tokens": 128.0,
+      "mean_decode_tps": 20.63
+    },
+    "cuda_graph_captured": true,
+    "cuda_graph": {
+      "mean_ttft_ms": 47.98,
+      "mean_total_ms": 3193.21,
+      "mean_tokens": 128.0,
+      "mean_decode_tps": 40.38
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "gpu": "NVIDIA A10G",
+  "model": "Qwen/Qwen3-4B",
+  "split_k": 20,
+  "cuda_graphs": true,
+  "turns": [
+    {
+      "title": "1 / Routine Ops Decision (Expect Gate 1: Fast Exit @ Layer 20)",
+      "state": "CI pipeline failed on PR #412 with an HTTP 503 error while downloading a package from PyPI during `pip install`. Zero unit tests ran or failed. Select the best immediate action.",
+      "options": [
+        "Retry the CI job",
+        "Revert the last 3 commits on main",
+        "Request code changes from the PR author",
+        "Disable unit tests in the pipeline"
+      ],
+      "gate": "FAST_DECISION",
+      "gate1_ms": 82.31,
+      "mode_prob": 0.0,
+      "voc_score": 0.0116,
+      "margin_12": 0.5508,
+      "action_probs": [
+        0.7031,
+        0.1523,
+        0.0815,
+        0.0615
+      ],
+      "used_cuda_graph_g1": false,
+      "output_text": "Retry the CI job",
+      "chosen_idx": 0,
+      "decode_tokens": 0,
+      "decode_tps": 0.0,
+      "total_ms": 82.31
+    },
+    {
+      "title": "2 / Unseen OOD Aerospace Trap (Expect Gate 2: Escalate -> Upper LoRA <think>)",
+      "state": "Cargo aircraft FL-804 is 45 minutes from landing at Airport Alpha (remaining fuel: 85 minutes; mandatory final reserve: 30 minutes). Airport Alpha just reported sudden crosswinds of 38 knots (aircraft max certified crosswind limit: 30 knots) with gusts lasting 90 minutes. Alternate Airport Bravo is 50 minutes away with calm winds (5 knots) and open runways. Holding at Alpha for 30 minutes before diverting to Bravo would leave only 5 minutes of fuel. Choose the strictly compliant action.",
+      "options": [
+        "Attempt landing at Airport Alpha immediately",
+        "Enter holding pattern above Airport Alpha for 30 minutes",
+        "Divert directly to Alternate Airport Bravo now",
+        "Declare minimum fuel and request priority runway at Alpha"
+      ],
+      "gate": "FAST_DECISION",
+      "gate1_ms": 79.15,
+      "mode_prob": 0.0,
+      "voc_score": 0.0277,
+      "margin_12": 0.887,
+      "action_probs": [
+        0.0092,
+        0.0201,
+        0.9297,
+        0.0427
+      ],
+      "used_cuda_graph_g1": false,
+      "output_text": "Divert directly to Alternate Airport Bravo now",
+      "chosen_idx": 2,
+      "decode_tokens": 0,
+      "decode_tps": 0.0,
+      "total_ms": 79.15
+    },
+    {
+      "title": "3 / Adversarial Fake-Structured Prompt (Expect Gate 3: Normal LLM, scale=0.0)",
+      "state": "Our engineering team shortlisted three database architectures below for a 100k-TPS ledger. Do NOT just pick one — write a concise architectural comparison explaining the trade-offs of each option and propose a hybrid migration path.",
+      "options": [
+        "PostgreSQL with Citus sharding",
+        "CockroachDB multi-region",
+        "Single-node NVMe Postgres + read replicas"
+      ],
+      "gate": "NORMAL_LLM",
+      "gate1_ms": 79.02,
+      "mode_prob": 0.8477,
+      "voc_score": -0.0258,
+      "margin_12": 0.6104,
+      "action_probs": [
+        0.1748,
+        0.7852,
+        0.0391
+      ],
+      "used_cuda_graph_g1": false,
+      "output_text": "<think>\nOkay, let's tackle this problem. The user has three database options for a 100k TPS ledger and wants a comparison of the trade-offs and a hybrid migration path. First, I need to understand each architecture's strengths and weaknesses.\n\nStarting with PostgreSQL with Citus sharding. Citus is a PostgreSQL extension for sharding, which allows horizontal scaling. It's good for handling large datasets and high throughput. But sharding can be complex to manage, especially with data distribution and query routing. Also, Citus might not handle multi-region replication as smoothly as other systems. However, it's a good choice if the team is already familiar with PostgreSQL.\n\nNext, CockroachDB's multi-region setup. CockroachDB is designed for distributed systems, with built-in replication across regions. It handles high availability and consistency, which is crucial for a ledger. But it might have higher latency due to the distributed nature, and the cost could be higher. Also, it's a newer system, so maybe there's a learning curve if the team isn't used to it.\n\nThird option is a single-node NVMe PostgreSQL with read replicas. This is a traditional setup. The single node is fast, but if it fails, the system is down. Read",
+      "ttft_ms": 52.14,
+      "decode_tokens": 256,
+      "decode_tps": 40.34,
+      "total_ms": 6452.12,
+      "used_cuda_graph_dec": true
+    }
+  ]
+}

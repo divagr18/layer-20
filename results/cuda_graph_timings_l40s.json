@@ -1,0 +1,41 @@
+{
+  "gpu": "NVIDIA L40S",
+  "gate1_fast_decision": {
+    "eager_mean_ms": 55.77,
+    "eager_p95_ms": 56.39,
+    "cuda_graph_captured": false,
+    "cuda_graph_mean_ms": null,
+    "cuda_graph_p95_ms": null,
+    "speedup": null
+  },
+  "gate2_slow_decision": {
+    "eager": {
+      "mean_ttft_ms": 56.39,
+      "mean_total_ms": 7497.1,
+      "mean_tokens": 138.5,
+      "mean_decode_tps": 18.48
+    },
+    "cuda_graph_captured": true,
+    "cuda_graph": {
+      "mean_ttft_ms": 56.41,
+      "mean_total_ms": 2495.95,
+      "mean_tokens": 138.5,
+      "mean_decode_tps": 56.36
+    }
+  },
+  "gate3_normal_llm": {
+    "eager": {
+      "mean_ttft_ms": 43.66,
+      "mean_total_ms": 5618.33,
+      "mean_tokens": 128.0,
+      "mean_decode_tps": 22.78
+    },
+    "cuda_graph_captured": true,
+    "cuda_graph": {
+      "mean_ttft_ms": 44.72,
+      "mean_total_ms": 2175.94,
+      "mean_tokens": 128.0,
+      "mean_decode_tps": 59.59
+    }
+  }
+}

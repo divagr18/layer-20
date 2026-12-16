@@ -1,0 +1,29 @@
+[
+  {
+    "round": 0,
+    "fast_acc": 0.6923,
+    "escalation_rate": 0.7115,
+    "n": 104
+  },
+  {
+    "round": 1,
+    "pseudo_buffer_size": 77,
+    "fast_acc": 0.6827,
+    "escalation_rate": 0.5192,
+    "n": 104
+  },
+  {
+    "round": 2,
+    "pseudo_buffer_size": 156,
+    "fast_acc": 0.6827,
+    "escalation_rate": 0.8846,
+    "n": 104
+  },
+  {
+    "round": 3,
+    "pseudo_buffer_size": 235,
+    "fast_acc": 0.7019,
+    "escalation_rate": 0.8365,
+    "n": 104
+  }
+]

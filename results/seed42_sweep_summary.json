@@ -1,0 +1,41 @@
+{
+  "model": "Qwen/Qwen3-4B",
+  "k_grid": [
+    8,
+    12,
+    16,
+    20
+  ],
+  "temperatures": {
+    "8": 1.2317,
+    "12": 1.1328,
+    "16": 1.0382,
+    "20": 0.9531
+  },
+  "val_id": {
+    "8": {
+      "decision_acc": 0.4734,
+      "mode_auroc": 1.0,
+      "error_detect_auroc": 0.7823,
+      "n_decisions": 2406
+    },
+    "12": {
+      "decision_acc": 0.5337,
+      "mode_auroc": 1.0,
+      "error_detect_auroc": 0.8032,
+      "n_decisions": 2406
+    },
+    "16": {
+      "decision_acc": 0.6268,
+      "mode_auroc": 1.0,
+      "error_detect_auroc": 0.8305,
+      "n_decisions": 2406
+    },
+    "20": {
+      "decision_acc": 0.6987,
+      "mode_auroc": 1.0,
+      "error_detect_auroc": 0.8508,
+      "n_decisions": 2406
+    }
+  }
+}

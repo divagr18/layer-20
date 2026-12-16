@@ -1,0 +1,17 @@
+{
+  "model": "Qwen/Qwen3-4B",
+  "k_grid": [
+    20
+  ],
+  "temperatures": {
+    "20": 0.9526
+  },
+  "val_id": {
+    "20": {
+      "decision_acc": 0.7028,
+      "mode_auroc": 1.0,
+      "error_detect_auroc": 0.8582,
+      "n_decisions": 2406
+    }
+  }
+}
