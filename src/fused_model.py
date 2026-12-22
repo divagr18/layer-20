@@ -78,6 +78,9 @@ class ScaledLoraLinear(nn.Module):
 
         self.active_scale: float | torch.Tensor | None = 1.0
 
+    def _lora_delta(self, x: torch.Tensor) -> torch.Tensor:
+        return self.lora_B(self.lora_A(self.drop(x).to(self.lora_A.weight.dtype)))
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         base_out = self.base_layer(x)
         scale = self.active_scale
@@ -86,17 +89,17 @@ class ScaledLoraLinear(nn.Module):
         if isinstance(scale, (int, float)):
             if scale == 0.0:
                 return base_out
-            delta = self.lora_B(self.lora_A(self.drop(x))) * (self.lora_scaling * float(scale))
-            return base_out + delta
+            delta = self._lora_delta(x) * (self.lora_scaling * float(scale))
+            return base_out + delta.to(base_out.dtype)
 
         # Tensor per-sample scale: broadcast to [B, 1, ..., 1]
         if torch.all(scale == 0):
             return base_out
-        s = scale.to(device=x.device, dtype=x.dtype)
+        s = scale.to(device=x.device, dtype=self.lora_A.weight.dtype)
         while s.ndim < x.ndim:
             s = s.unsqueeze(-1)
-        delta = self.lora_B(self.lora_A(self.drop(x))) * (self.lora_scaling * s)
-        return base_out + delta
+        delta = self._lora_delta(x) * (self.lora_scaling * s)
+        return base_out + delta.to(base_out.dtype)
 
 
 def _get_transformer_layers(backbone: nn.Module) -> nn.ModuleList:

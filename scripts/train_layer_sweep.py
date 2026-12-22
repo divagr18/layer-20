@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.exit_module import FastExitModule
+from src.packed_prefix import encode_packed_batch
 from src.prompt_format import PretokenizedSample, collate_pretokenized_batch
 from src.voc_losses import fit_temperature_scaling, stage1_loss
 
@@ -63,124 +64,14 @@ def compute_auroc(scores: list[float], labels: list[int]) -> float:
     return (rank_sum - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg)
 
 
-def _get_kv_from_cache(cache: Any, layer_idx: int) -> tuple[torch.Tensor, torch.Tensor]:
-    """Compatibility helper across transformers 4.x and 5.x DynamicCache APIs."""
-    if hasattr(cache, "layers") and layer_idx < len(cache.layers):
-        layer = cache.layers[layer_idx]
-        if hasattr(layer, "keys") and hasattr(layer, "values"):
-            return layer.keys, layer.values
-    if hasattr(cache, "key_cache") and hasattr(cache, "value_cache"):
-        return cache.key_cache[layer_idx], cache.value_cache[layer_idx]
-    kv = cache[layer_idx]
-    return kv[0], kv[1]
-
-
-@torch.no_grad()
 def extract_fix1a_multi_layer_hidden(
     backbone: nn.Module,
     batch: dict[str, Any],
     k_grid: list[int],
     device: torch.device,
 ) -> dict[int, tuple[torch.Tensor, torch.Tensor | None]]:
-    """
-    Single frozen forward pass through layers `0 .. max(k_grid)-1` returning
-    Fix 1A (H_state_k, H_opts_k) for every candidate split layer k in k_grid!
-
-    Each option m attends strictly to its own sample's `<STATE>` KV prefix + itself
-    at identical RoPE positions [T_s, T_s + L_m) -> exact permutation equivariance.
-    """
-    from transformers.cache_utils import DynamicCache
-
-    model = backbone.model
-    max_k = max(k_grid)
-    k_set = set(k_grid)
-
-    state_ids = batch["state_ids"].to(device)
-    state_mask = batch["state_mask"].to(device)
-    opt_ids = batch["opt_ids"].to(device)            # [B, M, L]
-    opt_tok_mask = batch["opt_tok_mask"].to(device)  # [B, M, L]
-    opt_valid = batch["opt_valid_mask"].to(device)   # [B, M]
-
-    bsz, t_s = state_ids.shape
-    m_max = opt_ids.shape[1]
-    l_max = opt_ids.shape[2] if m_max > 0 else 0
-
-    # 1. Shared <STATE> prefill across layers 0 .. max_k - 1
-    h_state = model.embed_tokens(state_ids)
-    pos_s = torch.arange(t_s, device=device).unsqueeze(0).expand(bsz, -1)
-    pos_emb_s = model.rotary_emb(h_state, pos_s)
-    cache_pos_s = torch.arange(t_s, device=device)
-
-    dtype = h_state.dtype
-    q_idx = torch.arange(t_s, device=device).unsqueeze(1)
-    k_idx = torch.arange(t_s, device=device).unsqueeze(0)
-    mask_s = torch.zeros((bsz, 1, t_s, t_s), dtype=dtype, device=device)
-    mask_s = mask_s.masked_fill(~(k_idx <= q_idx)[None, None, :, :], torch.finfo(dtype).min)
-    mask_s = mask_s.masked_fill(~state_mask[:, None, None, :], torch.finfo(dtype).min)
-
-    state_kv = DynamicCache()
-    h_state_by_k: dict[int, torch.Tensor] = {}
-
-    for layer_idx in range(max_k):
-        out = model.layers[layer_idx](
-            h_state,
-            attention_mask=mask_s,
-            position_ids=pos_s,
-            past_key_values=state_kv,
-            use_cache=True,
-            cache_position=cache_pos_s,
-            position_embeddings=pos_emb_s,
-        )
-        h_state = out[0] if isinstance(out, tuple) else out
-        if (layer_idx + 1) in k_set:
-            h_state_by_k[layer_idx + 1] = h_state
-
-    if m_max == 0 or l_max == 0 or not opt_valid.any():
-        return {k: (h_state_by_k[k], None) for k in k_grid}
-
-    # 2. Parallel option encoding (flattened over active (b, m) pairs)
-    flat_b, flat_m = torch.where(opt_valid)
-    n_active = flat_b.shape[0]
-    flat_opt_ids = opt_ids[flat_b, flat_m]          # [N_act, L]
-    flat_opt_mask = opt_tok_mask[flat_b, flat_m]    # [N_act, L]
-    flat_state_mask = state_mask[flat_b]            # [N_act, T_s]
-
-    h_opt = model.embed_tokens(flat_opt_ids)
-    # Identical RoPE positions [T_s, T_s + L) for every option regardless of slot m!
-    pos_o = torch.arange(t_s, t_s + l_max, device=device).unsqueeze(0).expand(n_active, -1)
-    pos_emb_o = model.rotary_emb(h_opt, pos_o)
-    cache_pos_o = torch.arange(t_s, t_s + l_max, device=device)
-
-    # Causal mask over [state (T_s) | option (L)]
-    q_o = torch.arange(l_max, device=device).unsqueeze(1) + t_s
-    k_o = torch.arange(t_s + l_max, device=device).unsqueeze(0)
-    mask_o = torch.zeros((n_active, 1, l_max, t_s + l_max), dtype=dtype, device=device)
-    mask_o = mask_o.masked_fill(~(k_o <= q_o)[None, None, :, :], torch.finfo(dtype).min)
-    combined_pad = torch.cat([flat_state_mask, flat_opt_mask], dim=1)
-    mask_o = mask_o.masked_fill(~combined_pad[:, None, None, :], torch.finfo(dtype).min)
-
-    h_opts_by_k: dict[int, torch.Tensor] = {}
-    for layer_idx in range(max_k):
-        # Build per-layer read-only KV cache sliced to flat_b
-        layer_kv = DynamicCache()
-        k_past, v_past = _get_kv_from_cache(state_kv, layer_idx)
-        layer_kv.update(k_past[flat_b].contiguous(), v_past[flat_b].contiguous(), layer_idx)
-        out = model.layers[layer_idx](
-            h_opt,
-            attention_mask=mask_o,
-            position_ids=pos_o,
-            past_key_values=layer_kv,
-            use_cache=True,
-            cache_position=cache_pos_o,
-            position_embeddings=pos_emb_o,
-        )
-        h_opt = out[0] if isinstance(out, tuple) else out
-        if (layer_idx + 1) in k_set:
-            packed = h_opt.new_zeros((bsz, m_max, l_max, h_opt.shape[-1]))
-            packed[flat_b, flat_m] = h_opt
-            h_opts_by_k[layer_idx + 1] = packed
-
-    return {k: (h_state_by_k[k], h_opts_by_k[k]) for k in k_grid}
+    """Frozen Fix 1A (H_state_k, H_opts_k) for every k in k_grid, in one packed pass."""
+    return encode_packed_batch(backbone, batch, k_grid, device)
 
 
 @torch.no_grad()
@@ -341,7 +232,7 @@ def main() -> None:
     d_model = backbone.config.hidden_size
     heads = {
         k: FastExitModule(d_model=d_model, d_inner=args.d_inner, d_proj=512, n_ctx_queries=4, n_heads=8, dropout=0.05)
-        .to(device=device, dtype=torch.bfloat16)
+        .to(device=device, dtype=torch.float32)  # bf16 weights round away small AdamW updates
         for k in args.k_grid
     }
     opts = {

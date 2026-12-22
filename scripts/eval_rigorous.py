@@ -334,7 +334,8 @@ def eval_stock_non_thinking_single_token(
     correct_flags: list[int] = []
     latencies_b1: list[float] = []
 
-    # Measure B=1 latency on first 20 items
+    # Measure B=1 latency on first 20 items (after a warmup call, same as Gate 1)
+    _ = backbone(**tokenizer(prompts[0], return_tensors="pt", add_special_tokens=False).to(device))
     for i in range(min(20, len(prompts))):
         enc1 = tokenizer(prompts[i], return_tensors="pt", add_special_tokens=False).to(device)
         torch.cuda.synchronize()
@@ -762,8 +763,9 @@ def main() -> None:
         print(f"Saved slow predictions cache -> {args.save_slow_cache}")
 
     # Challenge 5: 2x2 Disentanglement Matrix (Easy/Hard x ID/OOD) at tau=0.25 and tau=0.10
-    id_easy = [x for x in (res_id["items"] if res_id else []) if x["fast_ok"] == 1 and not x["is_trap"]]
-    id_hard = [x for x in (res_id["items"] if res_id else []) if x["fast_ok"] == 0 or x["is_trap"]]
+    # Split on the dataset's trap label, never on whether Gate 1 was right (that would be circular)
+    id_easy = [x for x in (res_id["items"] if res_id else []) if not x["is_trap"]]
+    id_hard = [x for x in (res_id["items"] if res_id else []) if x["is_trap"]]
     ood_easy_items = res_ood_easy["items"] if res_ood_easy else []
     ood_hard_items = res_ood["items"] if res_ood else []
 

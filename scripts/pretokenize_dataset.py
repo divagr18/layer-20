@@ -29,8 +29,9 @@ def main() -> None:
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
     parser.add_argument("--in-dir", type=Path, default=ROOT / "data" / "processed")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "data" / "pretokenized")
-    parser.add_argument("--max-state-tokens", type=int, default=1024)
-    parser.add_argument("--max-opt-tokens", type=int, default=128)
+    parser.add_argument("--max-state-tokens", type=int, default=4096)
+    parser.add_argument("--max-opt-tokens", type=int, default=256)
+    parser.add_argument("--prompt-format", choices=["raw", "chat"], default="raw")
     args = parser.parse_args()
 
     from transformers import AutoTokenizer
@@ -71,6 +72,7 @@ def main() -> None:
                         target_idx=int(row.get("target_idx", -100)),
                         is_normal_llm=bool(row.get("is_normal_llm", False)),
                         sample_id=str(row.get("sample_id", "")),
+                        prompt_format=args.prompt_format,
                     )
                 except ValueError:
                     skipped += 1

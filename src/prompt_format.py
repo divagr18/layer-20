@@ -55,6 +55,27 @@ def format_option_span(option_text: str) -> str:
     return f"<OPT>{option_text.strip()}</OPT>"
 
 
+CHAT_USER = "<|im_start|>user\n"
+CHAT_ANSWER = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+
+
+def format_gate1_texts(state_text: str, options: Sequence[str], prompt_format: str) -> tuple[str, list[str]]:
+    """
+    Text of the shared state segment and of each option segment.
+      raw  : `<STATE>..</STATE>` then `<OPT>..</OPT>`
+      chat : Qwen's own chat turns, with each option posed as a question the model is about to answer
+    """
+    if prompt_format == "raw":
+        return state_text, [format_option_span(o) for o in options]
+    if prompt_format != "chat":
+        raise ValueError(f"Unknown prompt_format {prompt_format!r}")
+    if not options:
+        return f"{CHAT_USER}{state_text}{CHAT_ANSWER}", []
+    return f"{CHAT_USER}{state_text}\n", [
+        f"Proposed option: {o.strip()}\nIs this the best option for the state above?{CHAT_ANSWER}" for o in options
+    ]
+
+
 def format_slow_options_block(options: Sequence[str]) -> str:
     """
     Format concatenated options with single-token letters (A..P) for SLOW_DECISION
@@ -98,6 +119,7 @@ def pretokenize_sample(
     is_normal_llm: bool = False,
     sample_id: str = "",
     voc_target: float | None = None,
+    prompt_format: str = "raw",
 ) -> PretokenizedSample:
     """Tokenize <STATE> and each <OPT> once offline."""
     opts = list(options) if options else []
@@ -117,8 +139,9 @@ def pretokenize_sample(
         if opts
         else state.strip()
     )
+    state_text, option_texts = format_gate1_texts(state_text, opts, prompt_format)
     state_ids = list(encode_fn(state_text))
-    option_ids = [list(encode_fn(format_option_span(o))) for o in opts]
+    option_ids = [list(encode_fn(t)) for t in option_texts]
 
     if is_normal_llm or sum(lmask) < 2:
         resolved_target = -100

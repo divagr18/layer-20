@@ -1,87 +1,80 @@
 {
-  "gpu": "NVIDIA A10G",
+  "gpu": "NVIDIA L40S",
   "model": "Qwen/Qwen3-4B",
   "split_k": 20,
   "cuda_graphs": true,
   "turns": [
     {
-      "title": "1 / Routine Ops Decision (Expect Gate 1: Fast Exit @ Layer 20)",
-      "state": "CI pipeline failed on PR #412 with an HTTP 503 error while downloading a package from PyPI during `pip install`. Zero unit tests ran or failed. Select the best immediate action.",
+      "title": "Snap",
+      "state": "A customer was charged twice for the same order. Both charges have settled, and the order shipped once. What should support do?",
       "options": [
-        "Retry the CI job",
-        "Revert the last 3 commits on main",
-        "Request code changes from the PR author",
-        "Disable unit tests in the pipeline"
+        "Refund the duplicate charge",
+        "Refund both charges",
+        "Ask the customer to dispute it with their bank",
+        "Close the ticket"
       ],
       "gate": "FAST_DECISION",
-      "gate1_ms": 82.31,
+      "gate1_ms": 23.15,
       "mode_prob": 0.0,
-      "voc_score": 0.0116,
-      "margin_12": 0.5508,
+      "voc_score": -0.0693,
+      "margin_12": 0.6992,
       "action_probs": [
-        0.7031,
-        0.1523,
-        0.0815,
-        0.0615
+        0.8008,
+        0.0292,
+        0.1016,
+        0.0698
       ],
-      "used_cuda_graph_g1": false,
-      "output_text": "Retry the CI job",
+      "used_cuda_graph_g1": true,
+      "output_text": "Refund the duplicate charge",
       "chosen_idx": 0,
       "decode_tokens": 0,
       "decode_tps": 0.0,
-      "total_ms": 82.31
+      "total_ms": 23.15
     },
     {
-      "title": "2 / Unseen OOD Aerospace Trap (Expect Gate 2: Escalate -> Upper LoRA <think>)",
-      "state": "Cargo aircraft FL-804 is 45 minutes from landing at Airport Alpha (remaining fuel: 85 minutes; mandatory final reserve: 30 minutes). Airport Alpha just reported sudden crosswinds of 38 knots (aircraft max certified crosswind limit: 30 knots) with gusts lasting 90 minutes. Alternate Airport Bravo is 50 minutes away with calm winds (5 knots) and open runways. Holding at Alpha for 30 minutes before diverting to Bravo would leave only 5 minutes of fuel. Choose the strictly compliant action.",
+      "title": "Think",
+      "state": "Managers can approve expenses up to $500. Anything above that needs a director, unless it is travel, where managers can approve up to $2,000. A manager gets a $1,200 flight. What happens next?",
       "options": [
-        "Attempt landing at Airport Alpha immediately",
-        "Enter holding pattern above Airport Alpha for 30 minutes",
-        "Divert directly to Alternate Airport Bravo now",
-        "Declare minimum fuel and request priority runway at Alpha"
+        "The manager approves it",
+        "It goes to a director",
+        "It is rejected",
+        "It is split into smaller claims"
       ],
-      "gate": "FAST_DECISION",
-      "gate1_ms": 79.15,
+      "gate": "SLOW_DECISION",
+      "gate1_ms": 23.02,
       "mode_prob": 0.0,
-      "voc_score": 0.0277,
-      "margin_12": 0.887,
+      "voc_score": -0.0479,
+      "margin_12": 0.2344,
       "action_probs": [
-        0.0092,
-        0.0201,
-        0.9297,
-        0.0427
+        0.3633,
+        0.5977,
+        0.0211,
+        0.0165
       ],
-      "used_cuda_graph_g1": false,
-      "output_text": "Divert directly to Alternate Airport Bravo now",
-      "chosen_idx": 2,
-      "decode_tokens": 0,
-      "decode_tps": 0.0,
-      "total_ms": 79.15
+      "used_cuda_graph_g1": true,
+      "output_text": "<think>\nTravel expenses of $1,200 fall under the special travel approval threshold of $2,000, so the manager can approve it without a director. The $1,200 amount is below the $2,000 travel cap, making approval straightforward for the manager.\n</think>\n\n<action>A</action>",
+      "ttft_ms": 66.78,
+      "decode_tokens": 72,
+      "decode_tps": 48.73,
+      "total_ms": 1546.8,
+      "used_cuda_graph_dec": true
     },
     {
-      "title": "3 / Adversarial Fake-Structured Prompt (Expect Gate 3: Normal LLM, scale=0.0)",
-      "state": "Our engineering team shortlisted three database architectures below for a 100k-TPS ledger. Do NOT just pick one — write a concise architectural comparison explaining the trade-offs of each option and propose a hybrid migration path.",
-      "options": [
-        "PostgreSQL with Citus sharding",
-        "CockroachDB multi-region",
-        "Single-node NVMe Postgres + read replicas"
-      ],
+      "title": "Talk",
+      "state": "Write a two-sentence bedtime story about a robot who is afraid of the dark.",
+      "options": [],
       "gate": "NORMAL_LLM",
-      "gate1_ms": 79.02,
-      "mode_prob": 0.8477,
-      "voc_score": -0.0258,
-      "margin_12": 0.6104,
-      "action_probs": [
-        0.1748,
-        0.7852,
-        0.0391
-      ],
-      "used_cuda_graph_g1": false,
-      "output_text": "<think>\nOkay, let's tackle this problem. The user has three database options for a 100k TPS ledger and wants a comparison of the trade-offs and a hybrid migration path. First, I need to understand each architecture's strengths and weaknesses.\n\nStarting with PostgreSQL with Citus sharding. Citus is a PostgreSQL extension for sharding, which allows horizontal scaling. It's good for handling large datasets and high throughput. But sharding can be complex to manage, especially with data distribution and query routing. Also, Citus might not handle multi-region replication as smoothly as other systems. However, it's a good choice if the team is already familiar with PostgreSQL.\n\nNext, CockroachDB's multi-region setup. CockroachDB is designed for distributed systems, with built-in replication across regions. It handles high availability and consistency, which is crucial for a ledger. But it might have higher latency due to the distributed nature, and the cost could be higher. Also, it's a newer system, so maybe there's a learning curve if the team isn't used to it.\n\nThird option is a single-node NVMe PostgreSQL with read replicas. This is a traditional setup. The single node is fast, but if it fails, the system is down. Read",
-      "ttft_ms": 52.14,
-      "decode_tokens": 256,
-      "decode_tps": 40.34,
-      "total_ms": 6452.12,
+      "gate1_ms": 22.99,
+      "mode_prob": 1.0,
+      "voc_score": -0.1797,
+      "margin_12": 0.0,
+      "action_probs": [],
+      "used_cuda_graph_g1": true,
+      "output_text": "<think>\nOkay, the user wants a two-sentence bedtime story about a robot afraid of the dark. Let me start by thinking about the key elements. The main character is a robot, so I need to give it a name and some personality. Maybe something cute and relatable. The fear of the dark is the main conflict. How can a robot be afraid of the dark? Maybe it's because of a past experience or a programmed fear. I should make it endearing. The first sentence should introduce the robot and the problem. The second sentence needs a resolution that's comforting. Maybe the robot finds a way to overcome the fear, like using a light or a friend. Let me check if it's two sentences and fits a bedtime story tone. Make sure it's simple and soothing. Avoid any complex words. Alright, let me put it together.\n</think>\n\nLila, a small robot with glowing blue eyes, feared the dark after a glitch made her hear whispers in the silence. But when she found a tiny lantern her friend Max had left, the shadows became friends, and she slept peacefully, surrounded by light.",
+      "ttft_ms": 118.1,
+      "decode_tokens": 228,
+      "decode_tps": 51.16,
+      "total_ms": 4577.96,
       "used_cuda_graph_dec": true
     }
   ]

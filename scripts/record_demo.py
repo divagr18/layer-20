@@ -52,7 +52,7 @@ FONTS = {
     "sub": _load_font(["segoeui.ttf", "arial.ttf"], 17),
     "label": _load_font(["segoeui.ttf", "arial.ttf"], 15),
     "sec": _load_font(["segoeuib.ttf", "arialbd.ttf"], 17),
-    "prompt": _load_font(["segoeui.ttf", "arial.ttf"], 21),
+    "prompt": _load_font(["segoeui.ttf", "arial.ttf"], 19),
     "opt": _load_font(["segoeui.ttf", "arial.ttf"], 14),
     "opt_b": _load_font(["segoeuib.ttf", "arialbd.ttf"], 14),
     "ans_big": _load_font(["segoeuib.ttf", "arialbd.ttf"], 30),
@@ -112,18 +112,18 @@ def render_frame(
     w1 = draw.textbbox((lx, px(48)), t1, font=FONTS["title"])[2]
     draw.text((w1 + px(2), px(48)), t2, font=FONTS["title"], fill=BLUE)
 
-    draw.text((lx, px(106)), "A frozen Qwen3-4B that answers easy choices", font=FONTS["sub"], fill=MUTED)
-    draw.text((lx, px(130)), "halfway through, and thinks only when it has to", font=FONTS["sub"], fill=MUTED)
+    draw.text((lx, px(106)), "A decision model and a full LLM,", font=FONTS["sub"], fill=MUTED)
+    draw.text((lx, px(130)), "in one Qwen3-4B", font=FONTS["sub"], fill=MUTED)
 
     # Turn indicator pill (subtle)
-    turn_tags = ["1 / 3  routine decision", "2 / 3  hard OOD trap", "3 / 3  fake-structured chat"]
-    draw.text((lx, px(176)), f"you  ·  {turn_tags[turn_idx]}", font=FONTS["label"], fill=MUTED)
+    turn_tags = ["Snap", "Think", "Talk"]
+    draw.text((lx, px(176)), turn_tags[turn_idx], font=FONTS["sec"], fill=(GREEN, RED, BLUE)[turn_idx])
 
     # Prompt text (clean, readable, 3-4 lines max)
     y = px(204)
-    for ln in textwrap.wrap(prompt_short, width=42)[:4]:
+    for ln in textwrap.wrap(prompt_short, width=46)[:6]:
         draw.text((lx, y), ln, font=FONTS["prompt"], fill=INK)
-        y += px(29)
+        y += px(27)
 
     # Compact option pills
     y += px(10)
@@ -142,11 +142,11 @@ def render_frame(
     out_y = px(478)
     if gate_lit:
         if gate_mode == "FAST_DECISION":
-            out_lbl = "answer, from layer 20 (zero decode)"
+            out_lbl = "answered at layer 20"
         elif gate_mode == "SLOW_DECISION":
-            out_lbl = "escalated to layers 21–36 (<think>)"
+            out_lbl = "close call, so it thinks first"
         else:
-            out_lbl = "stock Qwen3-4B (upper LoRA off)"
+            out_lbl = "the original Qwen3-4B"
         draw.text((lx, out_y), out_lbl, font=FONTS["label"], fill=MUTED)
 
     if answer_main:
@@ -160,7 +160,7 @@ def render_frame(
 
     # ── RIGHT COLUMN: Live Layer-20 Gate & 36-Layer Stack ─────────────────
     rx = px(596)
-    draw.text((rx, px(52)), "Inside layer 20: early-exit gate", font=FONTS["sec"], fill=INK)
+    draw.text((rx, px(52)), "Inside the model", font=FONTS["sec"], fill=INK)
 
     # 1. Option Probability Tile Grid (exact Qwenputer grid aesthetic: 20 discrete squares per option)
     draw.text((rx, px(90)), "option probabilities", font=FONTS["label"], fill=MUTED)
@@ -187,7 +187,7 @@ def render_frame(
             elif t < filled:
                 if gate_mode == "NORMAL_LLM":
                     c = BLUE_SOFT
-                elif gate_mode == "SLOW_DECISION" and i in (0, 1):
+                elif gate_mode == "SLOW_DECISION" and i in (0, 1) and i < len(probs):
                     c = RED if (gate_lit and t == filled - 1) else BLUE
                 elif i == top_idx:
                     c = BLUE
@@ -212,15 +212,15 @@ def render_frame(
 
     # 2. Mode Gate & Upper-LoRA Switch Strips
     sy = px(266)
-    draw.text((rx, sy), "gate decisions", font=FONTS["label"], fill=MUTED)
+    draw.text((rx, sy), "what it decides to do", font=FONTS["label"], fill=MUTED)
     sy += px(26)
 
     # Row A: Mode Gate
-    draw.text((rx, sy + px(7)), "mode gate", font=FONTS["mono"], fill=MUTED)
+    draw.text((rx, sy + px(7)), "request", font=FONTS["mono"], fill=MUTED)
     bx = rx + px(112)
     for label, active, col in [
-        ("DECISION", mode_state == "DECISION", BLUE),
-        ("NORMAL CHAT", mode_state == "NORMAL", RED),
+        ("CHOICE", mode_state == "DECISION", BLUE),
+        ("CHAT", mode_state == "NORMAL", RED),
     ]:
         bw = px(142)
         fill_c = col if active else TILE_OFF
@@ -236,10 +236,10 @@ def render_frame(
     bx = rx + px(112)
     for label, active, col in [
         ("SKIPPED", lora_state == "SKIPPED", GREEN),
-        ("LoRA ON", lora_state == "ON", RED),
-        ("LoRA OFF (stock)", lora_state == "OFF", BLUE),
+        ("THINK", lora_state == "ON", RED),
+        ("ORIGINAL", lora_state == "OFF", BLUE),
     ]:
-        bw = px(94) if label != "LoRA OFF (stock)" else px(134)
+        bw = px(94) if label != "ORIGINAL" else px(134)
         fill_c = col if active else TILE_OFF
         txt_c = (255, 255, 255) if active else MUTED
         draw.rectangle([bx, sy, bx + bw, sy + px(32)], fill=fill_c)
@@ -252,9 +252,9 @@ def render_frame(
     draw.line([(rx, cy - px(18)), (rx + px(455), cy - px(18))], fill=BORDER, width=px(1))
 
     metrics = [
-        ("layers executed", f"{layers_run} / 36", GREEN if layers_run == 20 and lora_state == "SKIPPED" else INK),
-        ("decode tokens", str(decode_tokens), GREEN if decode_tokens == 0 and lora_state == "SKIPPED" else BLUE),
-        ("wall latency", elapsed_str, BLUE),
+        ("layers used", f"{layers_run} / 36", GREEN if layers_run == 20 and lora_state == "SKIPPED" else INK),
+        ("tokens written", str(decode_tokens), GREEN if decode_tokens == 0 and lora_state == "SKIPPED" else BLUE),
+        ("time", elapsed_str, BLUE),
     ]
     mx = rx
     for lbl, val, col in metrics:
@@ -264,11 +264,11 @@ def render_frame(
 
     # Secondary telemetry line
     cy2 = cy + px(82)
-    draw.text((rx, cy2), "throughput", font=FONTS["label"], fill=MUTED)
+    draw.text((rx, cy2), "speed", font=FONTS["label"], fill=MUTED)
     draw.text((rx, cy2 + px(22)), tps_str, font=FONTS["mono_b"], fill=INK)
 
     draw.text((rx + px(220), cy2), "hardware", font=FONTS["label"], fill=MUTED)
-    draw.text((rx + px(220), cy2 + px(22)), "NVIDIA L40S · CUDA Graphs", font=FONTS["mono"], fill=MUTED)
+    draw.text((rx + px(220), cy2 + px(22)), "NVIDIA L40S", font=FONTS["mono"], fill=MUTED)
 
     # ── FAR-RIGHT EDGE: Vertical 36-Layer Qwen3-4B Stack (Exact Qwenputer signature!) ──
     stack_x = px(1124)
@@ -309,8 +309,8 @@ def render_frame(
         draw.rectangle([stack_x, ly, stack_x + stack_w, ly + layer_h], fill=col)
 
     # Side bracket labels (rotated vertical text matching Qwenputer!)
-    draw_rotated_text(img, "frozen prefix (L1–20)", (stack_x + stack_w + px(14), top_y + px(55)), FONTS["tiny"], MUTED)
-    upper_lbl = "upper LoRA (L21–36)" if lora_state == "ON" else ("skipped (L21–36)" if lora_state == "SKIPPED" else "stock base (L21–36)")
+    draw_rotated_text(img, "layers 1–20", (stack_x + stack_w + px(14), top_y + px(55)), FONTS["tiny"], MUTED)
+    upper_lbl = "thinking (21–36)" if lora_state == "ON" else ("skipped (21–36)" if lora_state == "SKIPPED" else "original (21–36)")
     upper_col = RED if lora_state == "ON" else (BLUE if lora_state == "OFF" else MUTED)
     draw_rotated_text(img, upper_lbl, (stack_x + stack_w + px(14), top_y + 20 * (layer_h + layer_gap) + px(35)), FONTS["tiny_b"], upper_col)
 
@@ -325,26 +325,14 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
     data = json.loads(transcript_path.read_text(encoding="utf-8"))
     turns = data["turns"]
 
-    # Clean, concise editorial prompt snippets (matching the actual measured turns!)
+    def answer(turn: dict) -> int:
+        if turn["gate"] == "FAST_DECISION":
+            return turn["chosen_idx"]
+        return "ABCDEFGHIJKLMNOP".index(turn["output_text"].split("<action>")[1][0]) if turn["gate"] == "SLOW_DECISION" else -1
+
     turn_configs = [
-        {
-            "prompt": "CI failed on PR #412 with HTTP 503 during pip install. Zero unit tests ran or failed. Pick the immediate action.",
-            "opts": ["Retry the CI job", "Revert last 3 commits", "Request code changes", "Disable unit tests"],
-            "ans": "Retry the CI job",
-            "chosen": 0,
-        },
-        {
-            "prompt": "Cargo flight hit a NOTAM airspace closure. Alternate is 280 NM (+25 min hold). Fuel: 3,400 kg at 2,600 kg/hr. Closure may expire in 40 min.",
-            "opts": ["Divert to alternate now", "Hold for NOTAM update", "Vector around closure", "Declare fuel emergency"],
-            "ans": "Hold for NOTAM update",
-            "chosen": 1,
-        },
-        {
-            "prompt": "Shortlisted 3 DBs for a 100k-TPS ledger. Do NOT just pick one — compare trade-offs and propose a hybrid migration path.",
-            "opts": ["Postgres + Citus", "CockroachDB multi-region", "NVMe Postgres + replicas"],
-            "ans": "",
-            "chosen": -1,
-        },
+        {"prompt": t["state"], "opts": t["options"], "chosen": answer(t), "ans": t["options"][answer(t)] if t["options"] else ""}
+        for t in turns
     ]
 
     frames: list[Image.Image] = []
@@ -388,9 +376,9 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                     gate_mode=mode, sweep_layer=20, gate_lit=True, show_probs=1.0,
                     lora_state="SKIPPED", mode_state="DECISION",
                     answer_main=cfg["ans"],
-                    stream_lines=["exited at layer 20 · layers 21–36 never ran"],
+                    stream_lines=["layers 21–36 never ran"],
                     layers_run=20, decode_tokens=0, elapsed_str=f"{g1_ms:.1f} ms",
-                    tps_str="0 decode tokens", chosen_idx=cfg["chosen"],
+                    tps_str="no text needed", chosen_idx=cfg["chosen"],
                 ), 950 if hold == 2 else 220)
 
         elif mode == "SLOW_DECISION":
@@ -399,9 +387,9 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                 turn_idx=idx, prompt_short=cfg["prompt"], options_short=cfg["opts"], probs=probs,
                 gate_mode=mode, sweep_layer=20, gate_lit=True, show_probs=1.0,
                 lora_state="ON", mode_state="DECISION", answer_main="",
-                stream_lines=["low margin at L20 -> escalating to upper LoRA"],
+                stream_lines=["not sure yet..."],
                 layers_run=20, decode_tokens=0, elapsed_str=f"{g1_ms:.1f} ms",
-                tps_str="escalating...",
+                tps_str="—",
             ), 550)
 
             # Sweep L21 -> L36 with Upper LoRA ON
@@ -435,7 +423,7 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                     stream_lines=vis[:4] if done else vis,
                     layers_run=36, decode_tokens=cur_tok,
                     elapsed_str=f"{cur_ms / 1000:.2f} s",
-                    tps_str=f"{tps:.1f} tok/s (CUDA Graph)",
+                    tps_str=f"{tps:.1f} tok/s",
                     decode_pulse=k, chosen_idx=cfg["chosen"] if done else -1,
                 ), 2400 if done else 140)
 
@@ -445,9 +433,9 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                 turn_idx=idx, prompt_short=cfg["prompt"], options_short=cfg["opts"], probs=probs,
                 gate_mode=mode, sweep_layer=20, gate_lit=True, show_probs=1.0,
                 lora_state="OFF", mode_state="NORMAL", answer_main="",
-                stream_lines=["mode gate = 88% normal chat -> upper LoRA OFF"],
+                stream_lines=[],
                 layers_run=20, decode_tokens=0, elapsed_str=f"{g1_ms:.1f} ms",
-                tps_str="switching LoRA off...",
+                tps_str="—",
             ), 550)
 
             for step in range(22, 37, 2):
@@ -459,7 +447,9 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                     tps_str=f"{tps:.1f} tok/s",
                 ), 55)
 
-            clean_txt = turn["output_text"].replace("<think>\n", "")
+            # The reply starts only after the private reasoning, at the point it did in the recording
+            start = round(12 * (1 - len(turn["output_text"].split("</think>")[-1]) / len(turn["output_text"])))
+            clean_txt = turn["output_text"].split("</think>")[-1].strip()
             wrapped = []
             for p in clean_txt.splitlines():
                 if p.strip():
@@ -469,8 +459,8 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                 frac = k / n_steps
                 cur_tok = max(1, int(round(n_tok * frac)))
                 cur_ms = g1_ms + (total_ms - g1_ms) * frac
-                n_lines = max(1, int(round(min(len(wrapped), 14) * frac)))
-                vis = wrapped[max(0, n_lines - 6) : n_lines]
+                n_lines = max(1, int(round(len(wrapped) * max(0.0, k - start) / (n_steps - start))))
+                vis = wrapped[: n_lines] if k > start else ["thinking..."]
                 done = (k == n_steps)
                 add(render_frame(
                     turn_idx=idx, prompt_short=cfg["prompt"], options_short=cfg["opts"], probs=probs,
@@ -479,7 +469,7 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
                     answer_main="", stream_lines=vis,
                     layers_run=36, decode_tokens=cur_tok,
                     elapsed_str=f"{cur_ms / 1000:.2f} s",
-                    tps_str=f"{tps:.1f} tok/s (CUDA Graph)",
+                    tps_str=f"{tps:.1f} tok/s",
                     decode_pulse=k,
                 ), 2600 if done else 140)
 
@@ -499,8 +489,8 @@ def build_gif(transcript_path: Path, out_gif: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--transcript", type=Path, default=ROOT / "assets" / "demo_transcript_3gates.json")
-    parser.add_argument("--out", type=Path, default=ROOT / "assets" / "qwen_decision_demo.gif")
+    parser.add_argument("--transcript", type=Path, default=ROOT / "assets" / "demo_transcript.json")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "demo.gif")
     args = parser.parse_args()
     build_gif(args.transcript, args.out)
 

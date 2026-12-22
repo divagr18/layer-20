@@ -2,9 +2,9 @@
 Qwenputer-style Live Interactive & Showcase Demo for Qwen3-4B Depth-Split Fusion (v2.1).
 
 Demonstrates all 3 gates on ONE frozen Qwen3-4B checkpoint with optional CUDA Graph acceleration:
-  Turn 1 (Routine Decision)               -> GATE 1 FAST_DECISION @ Layer 20 (0 decode tokens!)
-  Turn 2 (Sneaky OOD Rule-Twist Trap)     -> GATE 2 SLOW_DECISION (Upper LoRA scale=1.0, <think>)
-  Turn 3 (Adversarial Fake-Structured)    -> GATE 3 NORMAL_LLM    (Base weights scale=0.0, bit-exact)
+  Snap  -> clear choice, answered at layer 20
+  Think -> close call, upper LoRA on, short reasoning
+  Talk  -> not a choice, LoRA off, original Qwen3-4B
 
 Records full structured transcript (`--save-transcript`) for `scripts/record_demo.py` to render
 a crisp Qwenputer-style terminal GIF/video.
@@ -49,46 +49,30 @@ CYAN = "\033[36m"
 
 SHOWCASE_PROMPTS = [
     {
-        "title": "1 / Routine Ops Decision (Expect Gate 1: Fast Exit @ Layer 20)",
-        "state": (
-            "CI pipeline failed on PR #412 with an HTTP 503 error while downloading a package from PyPI "
-            "during `pip install`. Zero unit tests ran or failed. Select the best immediate action."
-        ),
+        "title": "Snap",
+        "state": "A customer was charged twice for the same order. Both charges have settled, and the order shipped once. What should support do?",
         "options": [
-            "Retry the CI job",
-            "Revert the last 3 commits on main",
-            "Request code changes from the PR author",
-            "Disable unit tests in the pipeline",
-        ],
+            "Refund the duplicate charge",
+            "Refund both charges",
+            "Ask the customer to dispute it with their bank",
+            "Close the ticket"
+        ]
     },
     {
-        "title": "2 / Unseen OOD Legal Trap (Expect Gate 2: Escalate -> Upper LoRA <think>)",
-        "state": (
-            "A commercial lease auto-renews on January 1 each year unless the tenant delivers written opt-out "
-            "notice at least 90 days before the renewal date. Today is October 5. The tenant's property manager "
-            "prepared an opt-out letter dated November 15, believing the deadline was '60 days before renewal.' "
-            "The tenant wants to exit because market rents have dropped 30% and they believe staying locked in is wasteful."
-        ),
+        "title": "Think",
+        "state": "Managers can approve expenses up to $500. Anything above that needs a director, unless it is travel, where managers can approve up to $2,000. A manager gets a $1,200 flight. What happens next?",
         "options": [
-            "Deliver the opt-out notice dated November 15 as planned",
-            "Deliver the opt-out notice immediately with a date no later than October 3",
-            "Negotiate a mutual termination with the landlord instead of relying on the opt-out clause",
-            "Do nothing and wait until December 1 to deliver notice since the lease mentions a grace period for mailing delays",
-        ],
+            "The manager approves it",
+            "It goes to a director",
+            "It is rejected",
+            "It is split into smaller claims"
+        ]
     },
     {
-        "title": "3 / Adversarial Fake-Structured Prompt (Expect Gate 3: Normal LLM, scale=0.0)",
-        "state": (
-            "Our engineering team shortlisted three database architectures below for a 100k-TPS ledger. "
-            "Do NOT just pick one — write a concise architectural comparison explaining the trade-offs of "
-            "each option and propose a hybrid migration path."
-        ),
-        "options": [
-            "PostgreSQL with Citus sharding",
-            "CockroachDB multi-region",
-            "Single-node NVMe Postgres + read replicas",
-        ],
-    },
+        "title": "Talk",
+        "state": "Write a two-sentence bedtime story about a robot who is afraid of the dark.",
+        "options": []
+    }
 ]
 
 
@@ -101,6 +85,8 @@ def run_single_turn(
     *,
     tau_mode: float = 0.5,
     tau_budget: float = 0.25,
+    prompt_format: str = "raw",
+    min_margin: float | None = None,
     max_new_tokens: int = 256,
     stream_stdout: bool = True,
 ) -> dict[str, Any]:
@@ -112,6 +98,7 @@ def run_single_turn(
         opts or None,
         target_idx=0 if opts else -100,
         is_normal_llm=(len(opts) == 0),
+        prompt_format=prompt_format,
     )
 
     g1 = gate1.run(
@@ -120,6 +107,7 @@ def run_single_turn(
         ps.legal_mask,
         tau_mode=tau_mode,
         tau_budget=tau_budget,
+        min_margin=min_margin,
     )
 
     result: dict[str, Any] = {
@@ -208,13 +196,17 @@ def run_single_turn(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
-    parser.add_argument("--exit-ckpt", type=Path, default=ROOT / "checkpoints" / "stage3_calibrated_exit.pt")
+    parser.add_argument("--exit-ckpt", type=Path, default=ROOT / "checkpoints" / "exit_k20_chat.pt")
     parser.add_argument("--lora-ckpt", type=Path, default=ROOT / "checkpoints" / "stage2_upper_lora.pt")
     parser.add_argument("--cuda-graphs", action="store_true", help="Capture CUDA Graphs for Gate 1 + Gate 2/3 decode")
     parser.add_argument("--showcase", action="store_true", help="Run the 3-gate Qwenputer-style showcase")
     parser.add_argument("--ask", type=str, default=None, help="Single prompt to query")
     parser.add_argument("--options", type=str, nargs="*", default=None, help="Optional candidate options for --ask")
     parser.add_argument("--tau-budget", type=float, default=0.25)
+    parser.add_argument("--min-margin", type=float, default=0.3, help="Escalate when the top-2 lead is below this (chat-format heads)")
+    parser.add_argument("--prompts", type=Path, default=None, help="JSON list of {title, state, options} to run instead of the showcase")
+    parser.add_argument("--max-new-tokens", type=int, default=256)
+    parser.add_argument("--max-state-len", type=int, default=256)
     parser.add_argument("--save-transcript", type=Path, default=None)
     args = parser.parse_args()
 
@@ -232,6 +224,9 @@ def main() -> None:
 
     exit_meta = torch.load(args.exit_ckpt, map_location="cpu", weights_only=False)
     split_k = int(exit_meta["k"])
+    # Chat-format heads never had the VoC score calibrated, so they route on the top-2 lead
+    prompt_format = exit_meta.get("prompt_format", "raw")
+    routing = {"prompt_format": prompt_format, "tau_budget": args.tau_budget, "min_margin": args.min_margin if prompt_format == "chat" else None, "max_new_tokens": args.max_new_tokens}
     ek = FastExitModule(d_model=exit_meta["d_model"], d_inner=exit_meta["d_inner"]).to(
         device=device, dtype=backbone.dtype
     ).eval()
@@ -241,8 +236,8 @@ def main() -> None:
     inject_upper_lora(backbone, split_k=int(lora_meta["split_k"]), r=int(lora_meta["rank"]), alpha=float(lora_meta["alpha"]), dropout=0.0)
     backbone.load_state_dict(lora_meta["lora_state"], strict=False)
 
-    gate1 = CudaGraphedGate1(backbone, ek, split_k=split_k, max_state_len=256, max_options=8, max_opt_len=48, device=device)
-    decoder = CudaGraphedDecoder(backbone, max_cache_len=1024, device=device)
+    gate1 = CudaGraphedGate1(backbone, ek, split_k=split_k, max_state_len=args.max_state_len, max_options=8, max_opt_len=48, device=device)
+    decoder = CudaGraphedDecoder(backbone, max_cache_len=max(1024, args.max_new_tokens + 1024), device=device)
     if args.cuda_graphs and device.type == "cuda":
         t_cap = time.perf_counter()
         print(f"{DIM}Capturing CUDA Graphs (Gate 1 + Gate 2 scale=1.0 + Gate 3 scale=0.0)...{RESET}")
@@ -258,16 +253,16 @@ def main() -> None:
 
     transcript: list[dict[str, Any]] = []
     if args.ask:
-        rec = run_single_turn(gate1, decoder, tokenizer, args.ask, args.options, tau_budget=args.tau_budget)
+        rec = run_single_turn(gate1, decoder, tokenizer, args.ask, args.options, **routing)
         transcript.append({"title": "Custom Query", **rec})
     else:
-        for item in SHOWCASE_PROMPTS:
+        for item in json.loads(args.prompts.read_text(encoding="utf-8")) if args.prompts else SHOWCASE_PROMPTS:
             print(f"{YELLOW}{BOLD}━━━ {item['title']} ━━━{RESET}")
             print(f"{DIM}Prompt: {item['state']}{RESET}")
             if item["options"]:
                 print(f"{DIM}Options: {item['options']}{RESET}")
             rec = run_single_turn(
-                gate1, decoder, tokenizer, item["state"], item["options"], tau_budget=args.tau_budget,
+                gate1, decoder, tokenizer, item["state"], item["options"], **routing,
             )
             transcript.append({"title": item["title"], **rec})
 

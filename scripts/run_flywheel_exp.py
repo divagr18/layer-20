@@ -121,7 +121,7 @@ def main() -> None:
 
     exit_meta = torch.load(args.exit_ckpt, map_location="cpu", weights_only=False)
     split_k = int(exit_meta["k"])
-    ek = FastExitModule(d_model=exit_meta["d_model"], d_inner=exit_meta["d_inner"]).to(device=device, dtype=torch.bfloat16)
+    ek = FastExitModule(d_model=exit_meta["d_model"], d_inner=exit_meta["d_inner"]).to(device=device, dtype=torch.float32)
     ek.load_state_dict(exit_meta["state_dict"])
 
     test_samples = [

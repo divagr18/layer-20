@@ -455,11 +455,11 @@ class FastExitModule(nn.Module):
 
     def compute_mahalanobis(self, h_ctx: torch.Tensor) -> torch.Tensor:
         """Return normalized Mahalanobis OOD distance [B] (0.0 if unfitted)."""
-        if not bool(self.mahal_fitted.item()):
-            return h_ctx.new_zeros((h_ctx.shape[0],), dtype=torch.float32)
         diff = h_ctx.detach().float() - self.mahal_mean.float().unsqueeze(0)
         quad = torch.einsum("bi,ij,bj->b", diff, self.mahal_inv_cov.float(), diff).clamp_min(0.0)
-        return torch.sqrt(quad + 1e-6) / self.mahal_scale.float().clamp_min(1e-3)
+        dist = torch.sqrt(quad + 1e-6) / self.mahal_scale.float().clamp_min(1e-3)
+        # Branchless: a Python bool() here would force a GPU sync and break CUDA Graph capture
+        return torch.where(self.mahal_fitted, dist, torch.zeros_like(dist))
 
     def extract_uncertainty_features(
         self,
@@ -574,9 +574,13 @@ class FastExitModule(nn.Module):
             opt_valid_mask: Optional Bool[B, M]
             legal_mask: Optional Bool[B, M] (effective legality = opt_valid_mask & legal_mask)
         """
+        # Follow the head's own precision, so an fp32 head can read a bf16 backbone
+        dtype = self.proj_down.weight.dtype
+        h_state = h_state.to(dtype)
+        if h_opts is not None:
+            h_opts = h_opts.to(dtype)
         bsz = h_state.shape[0]
         device = h_state.device
-        dtype = h_state.dtype
 
         # 1. Bottleneck state
         x_state = self.proj_down(self.norm_in(h_state))

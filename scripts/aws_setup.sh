@@ -28,7 +28,7 @@ print('VRAM (GB):', round(torch.cuda.get_device_properties(0).total_memory / 1e9
 print('BF16 supported:', torch.cuda.is_bf16_supported())
 "
 
-echo "=== 5. Running All 23 Correctness Invariant Tests ==="
+echo "=== 5. Running All Correctness Invariant Tests ==="
 pytest -v tests/
 
 echo ""

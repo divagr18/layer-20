@@ -101,11 +101,11 @@ def main() -> None:
     k_grid = [20, 28, 36]
 
     # Extension 1: k=28 and k=36 (full-depth zero-token exit!)
-    ek_28 = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05).to(device=device, dtype=torch.bfloat16)
-    ek_36 = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05).to(device=device, dtype=torch.bfloat16)
+    ek_28 = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05).to(device=device, dtype=torch.float32)
+    ek_36 = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05).to(device=device, dtype=torch.float32)
 
     # Extension 2: Layer 20 + Recurrent Latent Deliberation (warm-started from trained exit_k20!)
-    ek_lat = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05, latent_steps=4).to(device=device, dtype=torch.bfloat16)
+    ek_lat = FastExitModule(d_model=d_model, d_inner=1024, dropout=0.05, latent_steps=4).to(device=device, dtype=torch.float32)
     if args.init_k20.exists():
         meta = torch.load(args.init_k20, map_location="cpu", weights_only=False)
         ek_lat.load_state_dict(meta["state_dict"], strict=False)

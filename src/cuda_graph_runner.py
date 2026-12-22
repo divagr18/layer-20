@@ -3,10 +3,8 @@ Qwenputer-style CUDA Graph Acceleration for Depth-Split Early-Exit Fusion (v2.1)
 
 Mirrors the exact static-buffer capture/replay pattern used in `divagr18/qwenputer`:
 1. `CudaGraphedGate1`:
-   Pre-allocates static padded buffers `(state_ids_buf [1, T_pad], opt_ids_buf [M_pad, L_pad],
-   state_mask_buf, opt_tok_mask_buf, opt_valid_buf, legal_mask_buf)` and captures ONE
-   `torch.cuda.CUDAGraph()` over layers `0..k*-1` (state + Fix 1A parallel options) + `E_k*`.
-   Eliminates all ~40 Python decoder-layer dispatch overheads per fast decision!
+   Pre-allocates one static packed `[state | options | pad]` sequence and captures ONE
+   `torch.cuda.CUDAGraph()` over a single pass of layers `0..k*-1` + `E_k*`.
 2. `CudaGraphedDecodeStep`:
    Pre-allocates a HuggingFace `StaticCache(max_cache_len=max_seq_len)` + static 1-token
    input/position/cache_position buffers and captures TWO single-token decode CUDA Graphs:
@@ -27,6 +25,8 @@ import torch.nn as nn
 
 from src.exit_module import FastExitModule, FastExitOutput
 from src.fused_model import set_upper_lora_scale
+from src.packed_prefix import build_packed_layout, gather_options, packed_attention_mask, run_packed_layers
+from src.prompt_format import PretokenizedSample, collate_pretokenized_batch
 
 
 @dataclass
@@ -71,9 +71,7 @@ class CudaGraphedGate1:
         self._captured = False
 
         # Static GPU buffers for zero-allocation replay
-        self.state_ids_buf = torch.zeros((1, max_state_len), dtype=torch.long, device=self.device)
         self.state_mask_buf = torch.zeros((1, max_state_len), dtype=torch.bool, device=self.device)
-        self.opt_ids_buf = torch.zeros((max_options, max_opt_len), dtype=torch.long, device=self.device)
         self.opt_tok_mask_buf = torch.zeros((1, max_options, max_opt_len), dtype=torch.bool, device=self.device)
         self.opt_valid_buf = torch.zeros((1, max_options), dtype=torch.bool, device=self.device)
         self.legal_mask_buf = torch.zeros((1, max_options), dtype=torch.bool, device=self.device)
@@ -84,83 +82,47 @@ class CudaGraphedGate1:
         self.out_voc = torch.zeros((1,), dtype=torch.float32, device=self.device)
         self.out_margin = torch.zeros((1,), dtype=torch.float32, device=self.device)
 
-        # Precompute fixed causal masks & position tensors (shape-static!)
-        t_s, m_max, l_o = max_state_len, max_options, max_opt_len
-        self.pos_s = torch.arange(t_s, device=self.device).unsqueeze(0)
-        self.cache_pos_s = torch.arange(t_s, device=self.device)
-        self.pos_o = torch.arange(t_s, t_s + l_o, device=self.device).unsqueeze(0).expand(m_max, -1)
-        self.cache_pos_o = torch.arange(t_s, t_s + l_o, device=self.device)
+        # Packed `[state | options | pad]` layout, rebuilt on the host for each request
+        self.max_packed_len = max_state_len + max_options * max_opt_len
+        self.ids_buf = torch.zeros((1, self.max_packed_len), dtype=torch.long, device=self.device)
+        self.pos_buf = torch.zeros_like(self.ids_buf)
+        self.seg_buf = torch.full_like(self.ids_buf, -1)
+        self.opt_index_buf = torch.zeros((1, max_options, max_opt_len), dtype=torch.long, device=self.device)
 
-        qs = torch.arange(t_s, device=self.device).unsqueeze(1)
-        ks = torch.arange(t_s, device=self.device).unsqueeze(0)
-        self._causal_s = ks <= qs  # [T_s, T_s]
-
-        qo = torch.arange(l_o, device=self.device).unsqueeze(1) + t_s
-        ko = torch.arange(t_s + l_o, device=self.device).unsqueeze(0)
-        self._causal_o = ko <= qo  # [L_o, T_s + L_o]
+    def _load_buffers(
+        self,
+        state_ids: list[int],
+        option_ids: list[list[int]],
+        legal_mask: list[bool],
+    ) -> None:
+        batch = collate_pretokenized_batch([PretokenizedSample(state_ids, option_ids, legal_mask, -100, False)])
+        t_s, m = len(state_ids), len(option_ids)
+        l_o = batch["opt_ids"].shape[2]
+        layout = build_packed_layout(
+            batch["state_ids"], batch["state_mask"], batch["opt_ids"], batch["opt_tok_mask"], pad_to=self.max_packed_len
+        )
+        self.ids_buf.copy_(layout.input_ids)
+        self.pos_buf.copy_(layout.position_ids)
+        self.seg_buf.copy_(layout.segment_ids)
+        for buf in (self.opt_index_buf, self.state_mask_buf, self.opt_tok_mask_buf, self.opt_valid_buf, self.legal_mask_buf):
+            buf.zero_()
+        self.state_mask_buf[0, :t_s] = True
+        if m:
+            self.opt_index_buf[0, :m, :l_o] = layout.opt_index[0].to(self.device)
+            self.opt_tok_mask_buf[0, :m, :l_o] = batch["opt_tok_mask"][0].to(self.device)
+            self.opt_valid_buf[0, :m] = True
+            self.legal_mask_buf[0, :m] = batch["legal_mask"][0].to(self.device)
 
     def _run_body(self) -> None:
-        from transformers.cache_utils import DynamicCache
-
-        model = self.backbone.model
-        min_val = torch.finfo(self.dtype).min
-        t_s, m_max, l_o = self.max_state_len, self.max_options, self.max_opt_len
-
-        # 1. Shared <STATE> prefill through layers 0..split_k-1
-        h_s = model.embed_tokens(self.state_ids_buf)
-        pos_emb_s = model.rotary_emb(h_s, self.pos_s)
-        mask_s = torch.zeros((1, 1, t_s, t_s), dtype=self.dtype, device=self.device)
-        mask_s = mask_s.masked_fill(~self._causal_s[None, None, :, :], min_val)
-        mask_s = mask_s.masked_fill(~self.state_mask_buf[:, None, None, :], min_val)
-
-        state_kv = DynamicCache()
-        for layer_idx in range(self.split_k):
-            out = model.layers[layer_idx](
-                h_s,
-                attention_mask=mask_s,
-                position_ids=self.pos_s,
-                past_key_values=state_kv,
-                use_cache=True,
-                cache_position=self.cache_pos_s,
-                position_embeddings=pos_emb_s,
-            )
-            h_s = out[0] if isinstance(out, tuple) else out
-
-        # 2. Parallel option encoding against shared state KV at identical RoPE positions [T_s, T_s + L_o)
-        h_o = model.embed_tokens(self.opt_ids_buf)
-        pos_emb_o = model.rotary_emb(h_o, self.pos_o)
-        comb_pad = torch.cat(
-            [self.state_mask_buf.expand(m_max, -1), self.opt_tok_mask_buf[0]],
-            dim=1,
-        )  # [M_max, T_s + L_o]
-        mask_o = torch.zeros((m_max, 1, l_o, t_s + l_o), dtype=self.dtype, device=self.device)
-        mask_o = mask_o.masked_fill(~self._causal_o[None, None, :, :], min_val)
-        mask_o = mask_o.masked_fill(~comb_pad[:, None, None, :], min_val)
-
-        for layer_idx in range(self.split_k):
-            layer_kv = DynamicCache()
-            if hasattr(state_kv, "layers") and layer_idx < len(state_kv.layers):
-                k_p, v_p = state_kv.layers[layer_idx].keys, state_kv.layers[layer_idx].values
-            elif hasattr(state_kv, "key_cache"):
-                k_p, v_p = state_kv.key_cache[layer_idx], state_kv.value_cache[layer_idx]
-            else:
-                k_p, v_p = state_kv[layer_idx]
-            layer_kv.update(k_p.expand(m_max, -1, -1, -1).contiguous(), v_p.expand(m_max, -1, -1, -1).contiguous(), layer_idx)
-            out = model.layers[layer_idx](
-                h_o,
-                attention_mask=mask_o,
-                position_ids=self.pos_o,
-                past_key_values=layer_kv,
-                use_cache=True,
-                cache_position=self.cache_pos_o,
-                position_embeddings=pos_emb_o,
-            )
-            h_o = out[0] if isinstance(out, tuple) else out
+        mask = packed_attention_mask(self.seg_buf, self.dtype)
+        h = run_packed_layers(self.backbone.model, self.ids_buf, self.pos_buf, mask, [self.split_k])[self.split_k]
+        h_s = h[:, : self.max_state_len]
+        h_o = gather_options(h, self.opt_index_buf)
 
         ek_out: FastExitOutput = self.exit_module(
             h_s,
             self.state_mask_buf,
-            h_o.unsqueeze(0),
+            h_o,
             self.opt_tok_mask_buf,
             self.opt_valid_buf,
             self.legal_mask_buf,
@@ -174,15 +136,8 @@ class CudaGraphedGate1:
     def capture(self) -> None:
         if self.device.type != "cuda":
             return
-        # Seed dummy valid mask so warmup runs a realistic path
-        self.state_mask_buf.zero_()
-        self.state_mask_buf[0, :16] = True
-        self.opt_tok_mask_buf.zero_()
-        self.opt_tok_mask_buf[0, :2, :4] = True
-        self.opt_valid_buf.zero_()
-        self.opt_valid_buf[0, :2] = True
-        self.legal_mask_buf.zero_()
-        self.legal_mask_buf[0, :2] = True
+        # Seed a small valid request so warmup runs a realistic path
+        self._load_buffers([1] * 16, [[1] * 4, [1] * 4], [True, True])
 
         s = torch.cuda.Stream()
         s.wait_stream(torch.cuda.current_stream())
@@ -207,7 +162,9 @@ class CudaGraphedGate1:
         tau_mode: float = 0.5,
         tau_budget: float = 0.25,
         tau_safety_margin: float = 0.08,
+        min_margin: float | None = None,
     ) -> Gate1Result:
+        """`min_margin` routes on the top-2 lead alone; use it for heads whose VoC score was never calibrated."""
         m = len(option_ids)
         if m > self.max_options or len(state_ids) > self.max_state_len or any(len(o) > self.max_opt_len for o in option_ids):
             raise ValueError(
@@ -215,24 +172,8 @@ class CudaGraphedGate1:
                 f"(T_s={len(state_ids)}/{self.max_state_len}, M={m}/{self.max_options})"
             )
 
-        # Copy into static GPU buffers (zero allocation!)
-        self.state_ids_buf.zero_()
-        self.state_mask_buf.zero_()
-        if state_ids:
-            self.state_ids_buf[0, : len(state_ids)] = torch.tensor(state_ids, dtype=torch.long, device=self.device)
-            self.state_mask_buf[0, : len(state_ids)] = True
-
-        self.opt_ids_buf.zero_()
-        self.opt_tok_mask_buf.zero_()
-        self.opt_valid_buf.zero_()
-        self.legal_mask_buf.zero_()
         lmask = legal_mask if legal_mask is not None else [True] * m
-        for i, o in enumerate(option_ids):
-            if o:
-                self.opt_ids_buf[i, : len(o)] = torch.tensor(o, dtype=torch.long, device=self.device)
-                self.opt_tok_mask_buf[0, i, : len(o)] = True
-            self.opt_valid_buf[0, i] = True
-            self.legal_mask_buf[0, i] = bool(lmask[i])
+        self._load_buffers(state_ids, option_ids, lmask)
 
         if self.device.type == "cuda":
             torch.cuda.synchronize()
@@ -256,7 +197,11 @@ class CudaGraphedGate1:
             act_idx = -1
         else:
             act_idx = int(self.out_probs[0, :m].argmax().item()) if m > 0 else -1
-            if voc > tau_budget or (m_leg >= 2 and margin < tau_safety_margin):
+            if min_margin is not None:
+                escalate = m_leg >= 2 and margin < min_margin
+            else:
+                escalate = voc > tau_budget or (m_leg >= 2 and margin < tau_safety_margin)
+            if escalate:
                 mode = "SLOW_DECISION"
             else:
                 mode = "FAST_DECISION"

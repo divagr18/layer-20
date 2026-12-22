@@ -121,7 +121,7 @@ def eval_stock_1tok_with_probs(
     device: torch.device,
     *,
     batch_size: int = 8,
-    max_length: int = 2048,
+    max_length: int = 8192,
 ) -> dict[str, Any]:
     """Stock Qwen3-4B (scale=0.0) non-thinking 1-token decision + calibrated probabilities."""
     set_upper_lora_scale(backbone, 0.0)
@@ -144,8 +144,10 @@ def eval_stock_1tok_with_probs(
         p_txt = tokenizer.apply_chat_template([{"role": "user", "content": user_msg}], tokenize=False, add_generation_prompt=True)
         prompts.append(p_txt + "<think>\n\n</think>\n<action>")
 
-    # Measure B=1 latency on first 25 items
+    # Measure B=1 latency on first 25 items (after a warmup call, same as Gate 1)
     lats_b1 = []
+    warm = tokenizer(prompts[0], return_tensors="pt", add_special_tokens=False).to(device)
+    _ = backbone.lm_head(backbone.model(**warm).last_hidden_state[:, -1, :])
     for i in range(min(25, len(prompts))):
         enc1 = tokenizer(prompts[i], return_tensors="pt", truncation=True, max_length=max_length, add_special_tokens=False).to(device)
         torch.cuda.synchronize()
@@ -188,8 +190,9 @@ def run_slow_decisions(
     device: torch.device,
     *,
     gen_batch_size: int = 8,
-    max_length: int = 2048,
+    max_length: int = 8192,
     max_new_tokens: int = 384,
+    instruction: str = "",
 ) -> tuple[list[int], list[int], list[int]]:
     set_upper_lora_scale(backbone, 1.0)
     backbone.eval()
@@ -200,7 +203,7 @@ def run_slow_decisions(
 
     prompts = []
     for r in records:
-        user_msg = f"{format_state_prefix(r['state'])}\n{format_slow_options_block(r['options'])}"
+        user_msg = f"{format_state_prefix(r['state'])}\n{format_slow_options_block(r['options'])}{instruction}"
         prompts.append(tokenizer.apply_chat_template([{"role": "user", "content": user_msg}], tokenize=False, add_generation_prompt=True))
 
     preds, oks, toks = [], [], []
@@ -282,8 +285,6 @@ def main() -> None:
             legal_mask=r["legal_mask"], target_idx=r["target_idx"],
             is_normal_llm=False,
         )
-        pt.state_ids = pt.state_ids[:1536]
-        pt.option_ids = [o[:96] for o in pt.option_ids]
         pretok.append(pt)
 
     # Measure Gate 1 (E_20) B=1 latency on first 25 items

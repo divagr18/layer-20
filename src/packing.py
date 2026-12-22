@@ -757,6 +757,27 @@ def deduplicate_records(
 # ---------------------------------------------------------------------------
 
 
+def _read_stream(resp: requests.Response) -> dict[str, Any]:
+    """Collect a server-sent-events completion into the non-streaming response shape."""
+    content, reasoning, finish, usage, model = [], [], None, {}, None
+    for line in resp.iter_lines():
+        if not line.startswith(b"data:") or line.strip() == b"data: [DONE]":
+            continue
+        chunk = json.loads(line[5:])
+        model = chunk.get("model") or model
+        usage = chunk.get("usage") or usage
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            content.append(delta.get("content") or "")
+            reasoning.append(delta.get("reasoning_content") or "")
+            finish = choice.get("finish_reason") or finish
+    if finish is None:
+        raise requests.ConnectionError("stream ended before the response finished")
+    msg = {"content": "".join(content), "reasoning_content": "".join(reasoning)}
+    out: dict[str, Any] = {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
+    return {**out, "model": model} if model else out
+
+
 def call_chat_completion(
     api_key: str,
     model: str,
@@ -769,8 +790,12 @@ def call_chat_completion(
     enable_thinking: bool | None = None,
     base_url: str | None = None,
     timeout: int = 240,
+    stream: bool = False,
 ) -> dict[str, Any]:
-    """Execute one OpenAI-compatible chat completion call (ModelScope, Groq, or DeepSeek)."""
+    """
+    Execute one OpenAI-compatible chat completion call (ModelScope, Groq, or DeepSeek).
+    Use stream=True for long outputs: ModelScope's gateway returns 504 on slow non-streaming calls.
+    """
     resolved_url = base_url or PROVIDER_CONFIG.get(provider, {}).get("base_url", DEFAULT_BASE_URL)
     payload: dict[str, Any] = {
         "model": model,
@@ -780,7 +805,7 @@ def call_chat_completion(
         ],
         "max_tokens": max_tokens,
         "temperature": temperature,
-        "stream": False,
+        "stream": stream,
     }
     if enable_thinking is not None and provider in ("modelscope", "modelscope_cn"):
         payload["enable_thinking"] = enable_thinking
@@ -795,11 +820,11 @@ def call_chat_completion(
 
     resp = None
     for attempt in range(7):
-        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        resp = requests.post(url, headers=headers, json=payload, timeout=timeout, stream=stream)
         if resp.status_code == 400 and ("reasoning_effort" in payload or "enable_thinking" in payload):
             payload.pop("reasoning_effort", None)
             payload.pop("enable_thinking", None)
-            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout, stream=stream)
         if resp.status_code in (429, 502, 503, 504) and attempt < 6:
             retry_after = resp.headers.get("retry-after")
             wait_s = (
@@ -814,7 +839,7 @@ def call_chat_completion(
         break
     assert resp is not None
     resp.raise_for_status()
-    data = resp.json()
+    data = _read_stream(resp) if stream else resp.json()
     choice = data["choices"][0]
     msg = choice["message"]
     return {
