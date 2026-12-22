@@ -5,17 +5,10 @@
 Layer 20 model: [Hugging Face](https://huggingface.co/divagr1925/Qwen3-4B-Layer20) · [ModelScope](https://www.modelscope.ai/models/Spartan1925/Qwen3-4B-Layer20)  
 Qwenputer, a computer inside Qwen's weights: [GitHub](https://github.com/divagr18/qwenputer)
 
-**Layer 20 is a hybrid model: Qwen3-4B with a decision model built in at its 20th layer.** Hand it a
-question and some options, and it answers from the middle of the network. The last 16 layers don't
-run and no text is generated. Hand it anything else and it's Qwen3-4B, all 36 layers, with its
-original weights.
+**Layer 20 is a hybrid model: both an LLM and a decision model, with a built-in early exit gate.**
 
-It works because Qwen has often settled on a choice long before it reaches its last layer. A small
-head at layer 20 reads that choice straight out of the model's hidden state. If two options are too
-close, the model switches on a LoRA in its upper layers and thinks before it picks.
-
-Normally you'd deploy a decision model to choose and an LLM to talk. This is one deployment that
-does both.
+It's Qwen3-4B with the gate at layer 20. Easy decisions exit there, hard ones keep going and think,
+and everything else runs as normal Qwen3-4B.
 
 <p align="center"><img src="docs/demo.gif" alt="Layer 20 answering a refund question at layer 20, thinking through an expense rule, then writing a bedtime story as normal Qwen3-4B." width="100%"></p>
 
