@@ -61,7 +61,8 @@ tasks:
 def card_body() -> str:
     """The model card is the GitHub README, pointing at the images uploaded next to it."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    return "\n" + text.replace('src="docs/', 'src="')
+    blob = "https://github.com/divagr18/layer-20/blob/main/"
+    return "\n" + text.replace('src="docs/', 'src="').replace("](src/", f"]({blob}src/").replace("](CITATION.cff)", f"]({blob}CITATION.cff)")
 
 
 def sha256_file(p: Path) -> str:

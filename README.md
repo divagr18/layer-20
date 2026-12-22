@@ -2,72 +2,102 @@
   <img src="docs/layer20-banner.svg" alt="Layer 20: a decision model and a full LLM in one Qwen3-4B." width="100%">
 </p>
 
-<p align="center">
-  <a href="https://huggingface.co/divagr1925/Qwen3-4B-Layer20">Hugging Face</a> ·
-  <a href="https://www.modelscope.ai/models/Spartan1925/Qwen3-4B-Layer20">ModelScope</a> ·
-  <a href="https://github.com/divagr18/qwenputer">Qwenputer</a>
-</p>
+Layer 20 model: [Hugging Face](https://huggingface.co/divagr1925/Qwen3-4B-Layer20) · [ModelScope](https://www.modelscope.ai/models/Spartan1925/Qwen3-4B-Layer20)  
+Qwenputer, a computer inside Qwen's weights: [GitHub](https://github.com/divagr18/qwenputer)
 
-# The hybrid Qwen
+**Layer 20 is a hybrid model: Qwen3-4B with a decision model built in at its 20th layer.** Hand it a
+question and some options, and it answers from the middle of the network. The last 16 layers don't
+run and no text is generated. Hand it anything else and it's Qwen3-4B, all 36 layers, with its
+original weights.
 
-**A decision model and a full LLM, living in the same 4B.**
+It works because Qwen has often settled on a choice long before it reaches its last layer. A small
+head at layer 20 reads that choice straight out of the model's hidden state. If two options are too
+close, the model switches on a LoRA in its upper layers and thinks before it picks.
 
-Give Layer 20 a list of options and it picks one halfway through the network, before writing a single word. Ask it anything else and all of Qwen3-4B shows up to answer.
+Normally you'd deploy a decision model to choose and an LLM to talk. This is one deployment that
+does both.
 
-You deploy one model. It works out which one you need.
+<p align="center"><img src="docs/demo.gif" alt="Layer 20 answering a refund question at layer 20, thinking through an expense rule, then writing a bedtime story as normal Qwen3-4B." width="100%"></p>
 
-<p align="center">
-  <img src="docs/demo.gif" alt="Layer 20 making a snap decision, thinking through a closer one, and then chatting as normal Qwen3-4B." width="100%">
-</p>
+## One model, three ways through
 
-## Snap. Think. Talk.
+```
+layers 1-20     read the prompt and the options
+layer 20        is this a choice? is there a clear winner?
 
-**Snap.** Clear choice? It exits at layer 20 with an answer. The other 16 layers never run.
+  clear winner  ->  answer now, layers 21-36 never run
+  close call    ->  layers 21-36 with the LoRA on, think, then pick
+  not a choice  ->  layers 21-36 as they shipped, plain Qwen3-4B
+```
 
-**Think.** Close call? A small adapter switches on and it reasons briefly before choosing.
+The recording above shows all three. Asked what to do about a customer who was charged twice, the
+model picks "Refund the duplicate charge" at layer 20, in 23 ms.
 
-**Talk.** Not a choice at all? The adapter switches off and you get the original Qwen3-4B, weights untouched.
+Then it gets a trickier one: managers can approve up to $500, or $2,000 for travel, and a manager
+has a $1,200 flight. At layer 20 it leans the wrong way, 60% for sending it to a director. That
+isn't a big enough lead, so it keeps going, works through the travel rule, and lands on "The manager
+approves it".
 
-Use it wherever software has to choose and talk: agents picking their next step, support desks routing tickets, assistants that need to know when to act and when to explain.
+The last prompt asks for a bedtime story. There's nothing to choose, so the LoRA stays off and Qwen
+writes the story.
 
-## Try it
-
-You'll need an NVIDIA GPU with about 12 GB of memory.
+## Quickstart
 
 ```bash
 git clone https://github.com/divagr18/layer-20 && cd layer-20
 pip install -r requirements.txt
 hf download divagr1925/Qwen3-4B-Layer20 --local-dir checkpoints
-
-python scripts/demo.py --cuda-graphs \
-  --ask "A customer was charged twice for one order. What should support do?" \
-  --options "Refund the duplicate" "Refund both charges" "Close the ticket"
+python scripts/demo.py --showcase --cuda-graphs
 ```
 
-Leave out `--options` and just talk to it.
+That runs the three prompts from the recording. To ask your own:
 
-## The trick
+```bash
+python scripts/demo.py --cuda-graphs \
+    --ask "A customer was charged twice for the same order. What should support do?" \
+    --options "Refund the duplicate charge" "Refund both charges" "Close the ticket"
+```
 
-Qwen3-4B has 36 layers, and by layer 20 it has often made up its mind. We put a small head there to read the decision early, plus a switchable adapter above it for the hard ones. Together they add 85 MB to an 8 GB model.
+Drop `--options` to chat. You need an NVIDIA GPU. The first run also downloads Qwen3-4B, about 8 GB.
 
-<details>
-<summary><b>Show me the numbers</b></summary>
-<br>
+## Inside layer 20
 
-Measured on an NVIDIA L40S with [DecisionBench v4](https://github.com/atlanai/decision-bench), which we never trained on.
+**The options are read side by side.** They go through the first 20 layers in the same pass as the
+prompt. Each one sees the prompt but none of the others, and they all sit at the same positions, so
+the order you list them in doesn't change their scores.
 
-| | Accuracy | Decisions per second | Tokens written |
+**The head reads and never writes.** It has 28M parameters. It takes the hidden states at layer 20,
+compares the options, and gives each a probability. It also decides whether the request is a choice
+at all. Nothing it does touches Qwen's own computation.
+
+**The LoRA lives only above layer 20.** All three routes share the same first 20 layers, and when the
+LoRA is off, the output is bit-for-bit identical to stock Qwen3-4B. The head and the LoRA add 85 MB
+between them.
+
+When a choice turns out to need thinking, the upper layers can also pick up from the work already
+done instead of rereading the prompt ([`src/handoff.py`](src/handoff.py)). That starts to pay off on
+prompts over about 800 tokens. The demo keeps it simple and rereads.
+
+## Benchmarks
+
+[DecisionBench v4](https://github.com/atlanai/decision-bench), 1,071 cases, on one L40S. It was never
+used for training.
+
+| | Accuracy | Tokens written | Decisions per second |
 |---|---|---|---|
-| **Layer 20, snap** | 74.9% | **27.2** | **0** |
-| Qwen3-4B, no thinking | 75.4% | 16.8 | 1 |
-| **Layer 20, think** | 81.6% | | 84 |
-| Qwen3-4B, full thinking | 84.7% | | 565 |
+| **Layer 20, answering at layer 20** | 74.9 | **0** | **27.2** |
+| Qwen3-4B, thinking off | 75.4 | 1 | 16.8 |
+| **Layer 20, thinking on every case** | 81.6 | 84 | |
+| Qwen3-4B, full thinking | **84.7** | 565 | |
 
-Layer 20 is a faster way to use Qwen, not a smarter Qwen. When accuracy matters most, full thinking is still in there. It can also mistake a short "don't pick, just compare these" request for a choice, so leave the options out when you want to chat. Speed was measured one request at a time in plain PyTorch on 268 of the 1,071 cases.
+Stopping at layer 20 is about 1.6x faster than Qwen's own quick answer, at about the same accuracy.
+It doesn't make Qwen smarter: full thinking is still the most accurate, and it's still in there. Speed
+was measured one request at a time in plain PyTorch, on 268 of the cases.
 
-To reproduce: `scripts/compare_stock.py`, `scripts/ablate_gate1.py` and `scripts/eval_gate2.py`.
-
-</details>
+It isn't always right about what it's looking at. It sent all 1,299 of our held-out chat prompts to
+plain Qwen, but in a later hand test it treated "Don't pick one, tell me what each is best at" as a
+choice. It also confidently chose to delete a backup folder it hadn't made. Don't give it the last
+word on anything you can't undo.
 
 ## Citing
 
