@@ -88,6 +88,8 @@ def stage_release() -> Path:
         new / "gate2_b5" / "g2_b5.pt": ext_out / "upper_lora_more_data.pt",
         ROOT / "docs" / "layer20-banner.svg": RELEASE_DIR / "layer20-banner.svg",
         ROOT / "docs" / "demo.gif": RELEASE_DIR / "demo.gif",
+        ROOT / "docs" / "gate.png": RELEASE_DIR / "gate.png",
+        ROOT / "docs" / "handoff.png": RELEASE_DIR / "handoff.png",
     }
 
     checksums: dict[str, str] = {}
