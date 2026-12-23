@@ -9,6 +9,9 @@ Layer 20 model: [Hugging Face](https://huggingface.co/divagr1925/Qwen3-4B-Layer2
 It's Qwen3-4B with the gate at layer 20. Easy decisions exit there, hard ones keep going and think,
 and everything else runs as normal Qwen3-4B.
 
+> **Note:** This is an architecture test so far. It isn't optimised as a decision model yet, and getting there
+> will need post-training made specifically for decisions.
+
 <p align="center"><img src="docs/demo.gif" alt="Layer 20 answering a refund question at layer 20, thinking through an expense rule, then writing a bedtime story as normal Qwen3-4B." width="100%"></p>
 
 The recording runs three prompts through the same model: a support decision that exits at layer 20,
