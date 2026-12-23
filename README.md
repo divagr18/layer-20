@@ -133,8 +133,6 @@ original, so the original is the one released. The other is in the model repo un
 
 - The gate can misread short requests. "Don't pick one. In three short sentences, tell me what each of
   these is best at" was treated as a decision. Leave the options out when you want a written answer.
-- It can be confidently wrong. Asked about a `backup` folder that an agent hadn't created, it chose to
-  delete it. Don't let it make irreversible decisions on its own.
 - On routine decisions in fields it wasn't trained on (aerospace, maritime and legal, 159 cases), the
   exit scored 67.3% against 74.2% for Qwen with thinking off.
 
