@@ -1,9 +1,8 @@
 <p align="center">
-  <img src="docs/layer20-banner.svg" alt="Layer 20: a decision model and a full LLM in one Qwen3-4B." width="100%">
+  <img src="docs/layer20-banner.svg" alt="Layer 20: a hybrid LLM and decision model with a built-in early exit gate." width="100%">
 </p>
 
-Layer 20 model: [Hugging Face](https://huggingface.co/divagr1925/Qwen3-4B-Layer20) · [ModelScope](https://www.modelscope.ai/models/Spartan1925/Qwen3-4B-Layer20)  
-Qwenputer, a computer inside Qwen's weights: [GitHub](https://github.com/divagr18/qwenputer)
+Layer 20 model: [Hugging Face](https://huggingface.co/divagr1925/Qwen3-4B-Layer20) · [ModelScope](https://www.modelscope.ai/models/Spartan1925/Qwen3-4B-Layer20)
 
 **Layer 20 is a hybrid model: both an LLM and a decision model, with a built-in early exit gate.**
 
